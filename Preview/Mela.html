@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mela Empire • First Fair</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#95cf78;color:#fff9de;font: bold clamp(12px,2.4vh,20px) system-ui;touch-action:manipulation;user-select:none}
+canvas{width:100vw;height:100dvh;display:block;touch-action:none}
+header,footer,#plots,#msg{position:fixed;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:1vw}
+header{top:3%;width:94%;justify-content:space-between;pointer-events:none}
+header div,footer,#msg{background:#302042;border:2px solid #533c68;border-radius:18px;box-shadow:0 4px #29193440;padding:.55em 1em}
+b{color:#ffcf51;font-size:1.25em}small{display:block;font-size:.8em;color:#e6d7f3}
+footer{bottom:3%;width:min(94%,1080px);padding:1.6vh;gap:1.2vw}
+button{cursor:pointer;border:0;color:#382446;font:inherit;border-radius:12px;padding:.5em .65em;background:#ffca54;box-shadow:0 4px #c87934;min-height:40px}
+button:active{transform:translateY(2px)}button:disabled{opacity:.56;cursor:default}
+footer button{flex:1;min-height:10vh}#sell{background:#7de2aa;box-shadow:0 4px #2c9967}
+#hire{background:#dfc0ff;box-shadow:0 4px #946ac2}
+#next{background:#302042;color:white;box-shadow:none;text-align:left;flex:1.2}
+#plots{inset:0;transform:none;pointer-events:none}
+#plots button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#fff5d9;box-shadow:0 3px #b98e60;font-size:.94em}
+#plots .chosen{background:#ffce51;outline:3px solid #482641}
+#msg{top:20%;white-space:nowrap;pointer-events:none}
+#msg:empty{display:none}
+@media(orientation:portrait){body:after{content:"Rotate your phone to play Mela Empire";position:fixed;inset:0;background:#302042;display:grid;place-items:center;font-size:4vw}}
+</style>
+<canvas></canvas>
+<div id="plots"></div>
+<header><div><b id="cash"></b><small id="rate"></small></div><div id="goal"></div></header>
+<div id="msg" role="status"></div>
+<footer><button id="next"></button><button id="sell"></button><button id="up"></button><button id="hire"></button></footer>
+<script>
+const $=s=>document.querySelector(s), c=$('canvas'),g=c.getContext('2d'),key='mela.first.v1';
+const names=['Balloon Pop','Ring Toss','Chaat Corner','Giant Wheel'],price=[0,5000,14000,40000],sale=[40,100,240,500];
+const points=[[356,295],[739,352],[180,405],[923,280]],red='#ed5151',yellow='#ffbf30',blue='#198fa8',cream='#fff2cc',ink='#462349',purple='#9351bb',wood='#a85936',colors=[red,blue,yellow,purple];
+let f={cash:3000,l:[1,0,0,0],m:[false,false,false,false],t:[0,0,0,0],at:Date.now()},s=0,timer;
+try{f=JSON.parse(localStorage.getItem(key))||f}catch{}
+const money=n=>'₹'+n.toLocaleString('en-IN'),open=()=>f.l.filter(Boolean).length,rate=i=>sale[i]*f.l[i],cost=i=>f.l[i]?sale[i]*8*f.l[i]**2:price[i];
+function tell(text){$('#msg').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#msg').textContent='',3100)}
+function save(){try{localStorage.setItem(key,JSON.stringify(f))}catch{tell('Storage unavailable • session only')}}
+function tick(offline=false){
+ const now=Date.now(),n=Math.max(0,Math.floor((now-f.at)/1000)),before=f.cash;
+ for(let i=0;i<open();i++){
+  if(f.m[i]) f.cash+=rate(i)*(offline?Math.min(n,7200):n);
+  else if(!offline) f.t[i]+=n*rate(i)
+ }
+ if(offline){f.at=now;if(f.cash>before)tell('Welcome back!  +'+money(f.cash-before));save()}
+ else f.at+=1000*n;
+}
+let labels=names.map((name,i)=>{let b=document.createElement('button');$('#plots').append(b);b.onclick=()=>{s=i;ui()};return b});
+function ui(){
+ $('#cash').textContent=money(f.cash);$('#rate').textContent='Sales  +'+money(f.l.reduce((a,l,i)=>a+rate(i),0))+'/s';
+ $('#goal').innerHTML=open()==4?'★ Fair complete<small>All four attractions open</small>':'Next · '+names[open()]+'<small>Build for '+money(price[open()])+'</small>';
+ labels.forEach((b,i)=>{b.hidden=i>open();b.textContent=(i==open()?'+ ':'')+names[i];b.className=i==s?'chosen':''});
+ $('#next').innerHTML=names[s]+'  ›<small>'+(f.l[s]?'Lv '+f.l[s]+'  ·  '+money(rate(s))+'/s':'Empty plot')+'</small>';
+ $('#sell').innerHTML=f.m[s]?'Auto collect':'Collect<br>'+money(f.t[s]);$('#sell').disabled=!f.t[s];
+ $('#up').innerHTML=f.l[s]>=10?'Max level':(f.l[s]?'Upgrade':'Build')+'<br>'+money(cost(s));$('#up').disabled=f.l[s]>=10||f.cash<cost(s);
+ $('#hire').innerHTML=f.m[s]?'Managed':'Hire manager<br>'+money(sale[s]*25);$('#hire').disabled=!f.l[s]||f.m[s]||f.cash<sale[s]*25;
+}
+function action(fn){tick();fn();save();ui()}
+$('#next').onclick=()=>{s=(s+1)%Math.min(4,open()+1);ui()};
+$('#sell').onclick=()=>action(()=>{tell('Collected '+money(f.t[s]));f.cash+=f.t[s];f.t[s]=0});
+$('#hire').onclick=()=>action(()=>{f.cash+=f.t[s]-sale[s]*25;f.t[s]=0;f.m[s]=true;tell('Manager hired • earns while away')});
+$('#up').onclick=()=>action(()=>{f.cash-=cost(s);f.l[s]++;tell(f.l[s]==1?names[s]+' is open!':'Now earning '+money(rate(s))+'/s')});
+document.onvisibilitychange=()=>{if(document.hidden){tick();save()}else{tick(true);ui()}};
+onpagehide=()=>{if(!document.hidden)tick();save()};
+setInterval(()=>{if(!document.hidden){tick();ui();save()}},1000);
+function oval(x,y,w,h,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,w,h,0,0,7);g.fill()}
+function poly(col,...p){g.fillStyle=col;g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fill()}
+function line(col,w,...p){g.strokeStyle=col;g.lineWidth=w;g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()}
+function box(x,y,w,d,h,top,left,right){
+ poly(left,x-w,y,x,y+d,x,y+d-h,x-w,y-h);
+ poly(right,x,y+d,x+w,y,x+w,y-h,x,y+d-h);
+ poly(top,x-w,y-h,x,y-d-h,x+w,y-h,x,y+d-h)
+}
+function tree(x,y,k){
+ g.save();g.translate(x,y);g.scale(k,k);oval(8,0,34,13,'#47864166');line(wood,10,0,0,0,-36);
+ oval(0,-44,31,35,'#238359');oval(-5,-54,27,29,'#42aa60');oval(-12,-63,15,14,'#71c561');g.restore()
+}
+function shop(i,t){
+ let [x,y]=points[i],a=colors[i];g.save();g.translate(x,y);
+ oval(10,9,119,48,'#567c4844');
+ box(0,0,116,52,9,'#ffdf9a','#cc935d','#b77852');
+ if(!f.l[i]){
+  for(let side of [-1,1])line(wood,7,side*44,4,side*44,-43);
+  line('#a95933',27,-58,-34,58,-34);
+  for(let j=-48;j<58;j+=24)line('#ffce54',11,j-8,-23,j+7,-45);
+  g.restore();return
+ }
+ if(i===3){
+  line(ink,10,-50,9,0,-85,50,9);
+  let pts=Array.from({length:12},(_,j)=>[76*Math.cos(t*.42+j*Math.PI/6),-87+76*Math.sin(t*.42+j*Math.PI/6)]);
+  pts.forEach(([a,b],j)=>{line(cream,4,0,-87,a,b);line(red,7,a,b,...pts[(j+1)%12])});
+  pts.forEach(([a,b],j)=>{oval(a,b,14,12,colors[j%4]);line(cream,5,a-9,b-3,a+9,b-3)});
+  oval(0,-87,14,14,yellow);g.restore();return
+ }
+ box(0,0,83,36,53,cream,a,ink);box(0,-53,90,40,9,'#ffdc85',wood,'#873d39');
+ for(let side of [-1,1])line(wood,7,side*72,-55,side*72,-122);
+ for(let j=-3;j<=3;j++){
+  let u=j*17,v=-60+Math.abs(j)*-4;
+  if(!i){line(cream,1,u,v,u,v-23);oval(u,v-27,9,12,colors[(j+3)%4]);oval(u-3,v-31,2,3,cream)}
+  if(i==1){line(wood,6,u,v,u,v-22);oval(u,v-10,10,5,yellow);oval(u,v-10,6,2,ink)}
+  if(i==2){oval(u,v,11,7,cream);oval(u,v-4,9,6,j%2?red:'#74ac38')}
+ }
+ for(let j=0;j<10;j++){
+  let u=-100+j*20,v=-148+Math.min(j,10-j)*7,d=j<5?7:-7,col=j%2?cream:a;
+  poly(col,u,v,u+20,v+d,0,-184);oval(u+10,v+d/2,10,10,col)
+ }
+ line(wood,4,0,-184,0,-211);poly(a,0,-211,36,-202,0,-193);
+ for(let j=0;j<f.l[i];j++)oval(-45+j*10,-21,4,4,yellow);
+ g.restore()
+}
+function draw(ms){
+ let t=ms/1000,W=innerWidth,H=innerHeight,r=Math.min(2,devicePixelRatio),k=Math.min(W/1160,H/630);
+ if(c.width!=Math.round(W*r)||c.height!=Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r)}
+ g.setTransform(r*k,0,0,r*k,W*r/2-580*r*k,H*r/2-315*r*k);
+ g.fillStyle='#98cf72';g.fillRect(-3000,-3000,6000,6000);
+ for(let i=0;i<500;i++)oval((i*311)%2200-500,(i*133)%911-120,3,2,i%3?'#83c668':'#c1e177');
+ for(let path of [[-300,710,1500,-100],[-300,-80,1500,730]]){
+  line('#d6a96d',103,...path);line('#ffe1a4',94,...path);line('#f6d299',81,...path);
+ }
+ for(let i=0;i<32;i++){tree(i*66-420,72+32*Math.sin(i*3),1.2);tree(i*66-420,625+32*Math.sin(i*3),1.3)}
+ for(let x of [38,1100])for(let y of [160,330,476])tree(x,y,1.35);
+ for(let j=0;j<32;j++){let u=j*37,v=72+58*Math.sin(Math.PI*j/32);
+ line(ink,2,u,v,u+37,72+58*Math.sin(Math.PI*(j+1)/32));poly(colors[j%4],u,v,u+24,v+3,u+12,v+23)}
+ for(let i of [3,0,1,2])shop(i,t);
+ for(let j=0;j<open()*7;j++){
+  let p=(t*.056+j*.149)%1,dir=j%2?1:-1,x=dir==1?p*1370-100:1270-p*1370,y=315+(x-580)*.45*(j%3?1:-1)+j%5*9-18;
+  oval(x,y,12,5,'#663f4733');line(ink,4,x-4,y,x,y-12,x+5,y+3*Math.sin(t*9+j));y+=Math.sin(t*9+j)*2;
+  oval(x,y-16,9,11,colors[j%4]);oval(x,y-30,10,10,j%3?'#c77a4e':'#f5b578');oval(x-2*dir,y-35,10,7,ink);
+  if(j%4==0){line(ink,1,x+6,y-17,x+16,y-48);oval(x+16,y-52,8,11,red)}
+ }
+ labels.forEach((b,i)=>{b.style.left=W/2+(points[i][0]-580)*k+'px';b.style.top=H/2+(points[i][1]-315+46)*k+'px'});
+ requestAnimationFrame(draw)
+}
+tick(true);ui();requestAnimationFrame(draw)
+</script></html>
