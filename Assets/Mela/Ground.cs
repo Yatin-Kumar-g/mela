@@ -59,9 +59,10 @@ namespace Mela
             for(int i=0;i<4;i++)
             {
                 var front = Front(i);
+                front.y=0;
                 // Each shop connects to a paved promenade via separate entry and exit lanes.
                 Piece(null,front+new Vector3(1,.022f,-2.9f),new Vector3(9,.018f,1.4f),"F3CD90");
-                Piece(null,front+new Vector3(1,.025f,0),new Vector3(6,.021f,1),"F3CD90");
+                Piece(null,front+new Vector3(1,.025f,0),new Vector3(i==Fair.Wheel?7:6,.021f,1),"F3CD90");
                 foreach(float x in new[]{2.7f, i==Fair.Wheel?4.2f:-1.3f})
                     Piece(null,front+new Vector3(x,.021f,-1.5f),new Vector3(1,.018f,3.3f),"F3CD90");
                 visitors[i]=new Guest[i==Fair.Wheel?20:10];
@@ -174,14 +175,16 @@ namespace Mela
             bool visible=r.state!=Visit.OffMap;
             if(g.root.gameObject.activeSelf!=visible) g.root.gameObject.SetActive(visible);
             if(!visible) return;
-            Vector3 front=Front(i), pos=front, direction=Vector3.left;
+            Vector3 front=Front(i), pos=front, direction=new Vector3(-1,0,-.85f);
             float k=r.progress, size=1;
             bool walking=false;
             var landing=front+new Vector3(2.55f,0,.85f);
             switch(r.state)
             {
                 case Visit.Arriving:
-                    pos=front+new Vector3(2.7f,0,-2.9f*(1-k));
+                    // Keep the tail clear until the previous visitor steps forward.
+                    float gap=k<.85f?Mathf.Lerp(2.9f,.9f,k/.85f):.9f*(1-k)/.15f;
+                    pos=front+new Vector3(2.7f,0,-gap);
                     direction=Vector3.forward;
                     size=Mathf.Clamp01(k*6);
                     walking=true;
