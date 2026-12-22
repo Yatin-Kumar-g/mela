@@ -6,12 +6,12 @@ namespace Mela
     public class Ground
     {
         public readonly Vector3[] plots = {
-            new Vector3(-4,0,2), new Vector3(3,0,-3),
-            new Vector3(-4,0,-4), new Vector3(3,0,4)
+            new Vector3(-6,0,3), new Vector3(5,0,-2),
+            new Vector3(-6,0,-4), new Vector3(5,0,5)
         };
         readonly string[] colors = {"EB5056","169DA6","F39426","8251B5"};
         readonly Dictionary<string, Material> paints = new Dictionary<string, Material>();
-        readonly Transform[] shops = new Transform[4], guests = new Transform[24];
+        readonly Transform[] shops = new Transform[4], guests = new Transform[24], riders = new Transform[Fair.Seats], cabins = new Transform[Fair.Seats];
         Transform wheel;
         const string Cream="FFF1CA", Wood="995534", Gold="FFBC38";
 
@@ -55,14 +55,18 @@ namespace Mela
                 Piece(null,v+Vector3.up*.7f,new Vector3(.32f,1.4f,.32f),Wood);
                 Ball(null,v+Vector3.up*1.8f,1.4f+i%3*.3f,i%2==0?"449655":"58AE61");
             }
-            for(int i=0;i<guests.Length;i++)
-            {
-                var g = guests[i] = new GameObject("Visitor").transform;
-                Piece(g,Vector3.up*.34f,new Vector3(.32f,.48f,.3f),colors[i%4]);
-                Ball(g,Vector3.up*.72f,.42f,i%2==0?"BB7046":"F1AC78");
-                Ball(g,Vector3.up*.83f,.4f,"492B36");
-            }
+            for(int i=0;i<guests.Length;i++) guests[i]=Person(i);
+            for(int i=0;i<riders.Length;i++) riders[i]=Person(i);
         }
+        Transform Person(int i)
+        {
+            var g=new GameObject("Visitor").transform;
+            Piece(g,Vector3.up*.34f,new Vector3(.32f,.48f,.3f),colors[i%4]);
+            Ball(g,Vector3.up*.72f,.42f,i%2==0?"BB7046":"F1AC78");
+            Ball(g,Vector3.up*.83f,.4f,"492B36");
+            return g;
+        }
+        public Vector3 Counter(int i) => plots[i]+new Vector3(i==Fair.Wheel?-2.5f:-1.1f,0,-1.55f);
         public void Build(int i,int level)
         {
             if(shops[i]) Object.Destroy(shops[i].gameObject);
@@ -76,7 +80,12 @@ namespace Mela
                 return;
             }
             string color=colors[i];
-            if(i==3)
+            Vector3 desk=Counter(i)-plots[i];
+            Piece(p,desk+Vector3.up*.46f,new Vector3(1.45f,.92f,.7f),color);
+            Piece(p,desk+Vector3.up*.96f,new Vector3(1.6f,.12f,.85f),Gold);
+            Piece(p,desk+Vector3.up*1.16f,new Vector3(.55f,.32f,.33f),"392942");
+            Piece(p,desk+new Vector3(0,1.16f,-.2f),new Vector3(.35f,.13f,.1f),Cream);
+            if(i==Fair.Wheel)
             {
                 wheel = new GameObject("Rotor").transform;
                 wheel.SetParent(p,false);
@@ -89,7 +98,11 @@ namespace Mela
                     arm.localRotation=Quaternion.Euler(0,0,j*36);
                     Piece(arm,Vector3.up,new Vector3(.1f,2,.1f),Cream);
                     Piece(arm,Vector3.up*1.9f,new Vector3(1.3f,.1f,.1f),Gold);
-                    Ball(arm,Vector3.up*2,.65f,colors[j%4]);
+                    var cabin=cabins[j]=new GameObject("Seat").transform;
+                    cabin.SetParent(arm,false);
+                    cabin.localPosition=new Vector3(0,2,-.35f);
+                    Piece(cabin,Vector3.zero,new Vector3(.8f,.35f,.62f),colors[j%4]);
+                    Piece(cabin,new Vector3(0,.22f,-.3f),new Vector3(.8f,.07f,.08f),Cream);
                 }
                 Ball(wheel,Vector3.zero,.7f,Gold);
                 return;
@@ -108,21 +121,49 @@ namespace Mela
             }
             for(int j=0;j<level;j++) Ball(p,new Vector3(-1.35f+j*.3f,2.95f,0),.22f,Gold);
         }
-        public void Animate(int count,float time)
+        public void Animate(Fair fair,float time)
         {
-            if(wheel) wheel.Rotate(0,0,Time.deltaTime*16);
-            for(int i=0;i<guests.Length;i++)
+            for(int i=0;i<4;i++)
             {
-                var g=guests[i];
-                g.gameObject.SetActive(i<count*6);
-                if(!g.gameObject.activeSelf) continue;
-                Vector3 dest=plots[i%count];
-                dest.x += dest.x<0?2.4f:-2.4f;
-                Vector3 lane = new Vector3((i%3-1)*.32f,.06f,-10);
-                Vector3 bend = new Vector3(lane.x,.06f,dest.z);
-                float t = Mathf.PingPong(time*.13f+i*.37f,1.4f);
-                g.position=(t<1?Vector3.Lerp(lane,bend,t):Vector3.Lerp(bend,dest,(t-1)*3))
-                    +Vector3.up*(.06f*Mathf.Abs(Mathf.Sin(time*6+i)));
+                float phase=(float)(fair.clock[i]%1);
+                bool service=i!=Fair.Wheel || fair.Phase<Fair.Seats;
+                float step=fair.sold[i]==0 ? 1 : service ? Mathf.SmoothStep(0,1,Mathf.Min(1,phase*3)) : 1;
+                Vector3 front=Counter(i)+Vector3.back*.78f;
+                for(int j=0;j<6;j++)
+                {
+                    var g=guests[i*6+(int)((fair.sold[i]+j)%6)];
+                    g.gameObject.SetActive(i<fair.Open && (j<5 || (i!=Fair.Wheel && fair.sold[i]>0)));
+                    if(!g.gameObject.activeSelf) continue;
+                    float offset=(j+1-step)*.63f;
+                    Vector3 pos=front+Vector3.right*offset;
+                    if(j==5) pos=front+new Vector3(-phase*2,0,-phase*.7f);
+                    g.position=pos+Vector3.up*(.06f+.05f*Mathf.Abs(Mathf.Sin(time*9+j)));
+                }
+            }
+            if(!wheel)
+            {
+                foreach(var rider in riders) rider.gameObject.SetActive(false);
+                return;
+            }
+            wheel.localRotation=Quaternion.Euler(0,0,(float)fair.Revolutions*360);
+            float t=(float)fair.Phase;
+            Vector3 gate=Counter(Fair.Wheel)+Vector3.back*.78f;
+            Vector3 landing=plots[Fair.Wheel]+new Vector3(0,.1f,-1.5f);
+            for(int j=0;j<Fair.Seats;j++)
+            {
+                cabins[j].rotation=Quaternion.identity;
+                Transform rider=riders[j];
+                float boarding=t-j-1, exit=t-Fair.Stop-j*.4f;
+                rider.gameObject.SetActive(boarding>=0 && exit<1.4f);
+                if(!rider.gameObject.activeSelf) continue;
+                Vector3 seat=cabins[j].position+Vector3.up*.12f;
+                rider.localScale=Vector3.one*.78f;
+                if(exit<0)
+                    rider.position=Vector3.Lerp(gate,seat,Mathf.SmoothStep(0,1,boarding));
+                else if(exit<.5f)
+                    rider.position=Vector3.Lerp(seat,landing,Mathf.SmoothStep(0,1,exit*2));
+                else
+                    rider.position=landing+new Vector3((exit-.5f)*4,.07f*Mathf.Abs(Mathf.Sin(exit*12)),0);
             }
         }
     }
