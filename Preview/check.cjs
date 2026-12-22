@@ -88,3 +88,48 @@ advance(16000);
 assert.equal(run('f.sold[3]'),10);
 assert.equal(data,normalSave);
 console.log('Practice mode leaves saved progress untouched.');
+
+// Check one visitor's journey and the wait through a full wheel rotation cycle.
+assert(run("visit(0,4,0,0).state==='arriving'"));
+assert(run("visit(0,4,1,1.5).state==='waiting'"));
+assert(run("visit(0,4,2,2.2).state==='advancing'"));
+assert(run("visit(0,4,4,4.7).state==='paying'"));
+assert(run("visit(0,4,5,5).state==='leaving'"));
+assert(run("visit(0,4,8,8)===null"));
+assert(run("visit(3,10,10,12).slot===0 && visit(3,10,10,35).state==='waiting'"));
+assert(run("visit(3,10,10,36.8).state==='paying'"));
+assert(run("visit(3,10,11,37.1).state==='boarding'"));
+assert(run("visit(3,10,20,49).state==='riding'"));
+assert(run("visit(3,10,20,67.2).state==='unloading'"));
+assert(run("visit(3,10,20,68).state==='leaving'"));
+assert(run(`(()=>{
+ for(const i of [0,3])for(let ms=0;ms<73000;ms+=25){
+  const paid=bills(i,ms);
+  let last=-1;
+  for(let id=paid;id<paid+7;id++){
+   const guest=visit(i,id,paid,ms/1000);
+   if(guest?.slot===undefined)continue;
+   if(guest.slot-last<.999)return false;
+   last=guest.slot;
+  }
+  if(ms%1000===975 && bills(i,ms+25)>paid &&
+     visit(i,paid,paid,ms/1000).state!=='paying')return false;
+ }
+ return true
+})()`));
+assert(run("labels[3].textContent===money(f.gross[3])"));
+assert(run("labels[0].textContent===money(f.gross[0])"));
+canvas.setPointerCapture=()=>{};
+run('c.onpointerdown({pointerId:1,button:0,clientX:300,clientY:150});c.onpointermove({pointerId:1,clientX:200,clientY:100})');
+assert(run('camera.x>580 && camera.y>315'));
+run('c.onpointerdown({pointerId:2,button:0,clientX:400,clientY:100});c.onpointermove({pointerId:2,clientX:500,clientY:100})');
+assert.equal(run('camera.zoom'),1.5);
+run('c.onpointerup({pointerId:1});c.onpointercancel({pointerId:2});draw(2000)');
+assert(run("pointers.size===0 && parseFloat(labels[3].style.left)===tagPosition(3)[0]"));
+run("$('#centre').onclick()");
+assert(run('camera.x===580 && camera.y===315 && camera.zoom===1'));
+run('c.onwheel({deltaY:-120,clientX:422,clientY:195,preventDefault(){}})');
+assert(run('camera.zoom>1'));
+run('moveTo(979,290);zoomAt(1.55);draw(5000)');
+if(process.argv[2])fs.writeFileSync(process.argv[2]+'.zoom.png',canvas.toBuffer('image/png'));
+console.log('Passed visitor route, order, payment, counter tag, drag, pinch, reset and wheel zoom checks.');

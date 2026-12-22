@@ -11,7 +11,8 @@ namespace Mela
         };
         readonly string[] colors = {"EB5056","169DA6","F39426","8251B5"};
         readonly Dictionary<string, Material> paints = new Dictionary<string, Material>();
-        readonly Transform[] shops = new Transform[4], guests = new Transform[24], riders = new Transform[Fair.Seats], cabins = new Transform[Fair.Seats];
+        readonly Transform[] shops = new Transform[4], cabins = new Transform[Fair.Seats];
+        readonly Guest[][] visitors = new Guest[4][];
         Transform wheel;
         const string Cream="FFF1CA", Wood="995534", Gold="FFBC38";
 
@@ -55,17 +56,65 @@ namespace Mela
                 Piece(null,v+Vector3.up*.7f,new Vector3(.32f,1.4f,.32f),Wood);
                 Ball(null,v+Vector3.up*1.8f,1.4f+i%3*.3f,i%2==0?"449655":"58AE61");
             }
-            for(int i=0;i<guests.Length;i++) guests[i]=Person(i);
-            for(int i=0;i<riders.Length;i++) riders[i]=Person(i);
+            for(int i=0;i<4;i++)
+            {
+                var front = Front(i);
+                front.y=0;
+                // Each shop connects to a paved promenade via separate entry and exit lanes.
+                Piece(null,front+new Vector3(1,.022f,-2.9f),new Vector3(9,.018f,1.4f),"F3CD90");
+                Piece(null,front+new Vector3(1,.025f,0),new Vector3(i==Fair.Wheel?7:6,.021f,1),"F3CD90");
+                foreach(float x in new[]{2.7f, i==Fair.Wheel?4.2f:-1.3f})
+                    Piece(null,front+new Vector3(x,.021f,-1.5f),new Vector3(1,.018f,3.3f),"F3CD90");
+                visitors[i]=new Guest[i==Fair.Wheel?20:10];
+                for(int j=0;j<visitors[i].Length;j++) visitors[i][j]=Person(j+i*3);
+            }
         }
-        Transform Person(int i)
+        sealed class Guest
         {
-            var g=new GameObject("Visitor").transform;
-            Piece(g,Vector3.up*.34f,new Vector3(.32f,.48f,.3f),colors[i%4]);
-            Ball(g,Vector3.up*.72f,.42f,i%2==0?"BB7046":"F1AC78");
-            Ball(g,Vector3.up*.83f,.4f,"492B36");
-            return g;
+            public Transform root,body;
+            public Transform[] arms=new Transform[2],legs=new Transform[2];
         }
+        Transform Part(Transform parent,string name,Vector3 position)
+        {
+            var part=new GameObject(name).transform;
+            part.SetParent(parent,false);
+            part.localPosition=position;
+            return part;
+        }
+        Guest Person(int id)
+        {
+            var guest=new Guest();
+            var root=guest.root=Part(null,"Guest "+id,Vector3.zero);
+            var body=guest.body=Part(root,"Body",Vector3.zero);
+            string skin=new[]{"B86D43","E9A572","86482E","FFC38B"}[id%4];
+            string hair=id%3==0?"57302C":"302337",shirt=colors[id%4];
+            const string dark="23203E";
+            Ball(body,Vector3.up*.48f,.49f,shirt).localScale=new Vector3(.48f,.59f,.36f);
+            Ball(body,Vector3.up*.9f,.62f,skin);
+            Ball(body,new Vector3(0,1.05f,-.07f),.65f,hair).localScale=new Vector3(.66f,.45f,.58f);
+            Ball(body,new Vector3(-.15f,1.11f,.17f),.26f,hair);
+            if(id%3==0)
+            {
+                Ball(body,Vector3.up*1.21f,.56f,Gold).localScale=new Vector3(.66f,.26f,.64f);
+                Piece(body,new Vector3(0,1.18f,.28f),new Vector3(.49f,.06f,.37f),Gold);
+            }
+            if(id%3==1) Ball(body,new Vector3(0,1.27f,-.09f),.32f,hair);
+            for(int side=0;side<2;side++)
+            {
+                int sign=side*2-1;
+                Ball(body,new Vector3(sign*.11f,.91f,.283f),.073f,dark);
+                Ball(body,new Vector3(sign*.165f,.84f,.25f),.067f,"EC826B");
+                var arm=guest.arms[side]=Part(body,"Arm",new Vector3(sign*.234f,.62f,0));
+                Piece(arm,Vector3.down*.105f,new Vector3(.115f,.22f,.14f),shirt);
+                Ball(arm,Vector3.down*.25f,.14f,skin);
+                var leg=guest.legs[side]=Part(root,"Leg",new Vector3(sign*.103f,.32f,0));
+                Piece(leg,Vector3.down*.12f,new Vector3(.15f,.25f,.17f),dark);
+                Piece(leg,new Vector3(0,-.25f,.04f),new Vector3(.17f,.13f,.26f),Cream);
+            }
+            Ball(body,new Vector3(0,.79f,.28f),.065f,hair).localScale=new Vector3(.093f,.042f,.038f);
+            return guest;
+        }
+        Vector3 Front(int i) => Counter(i)+new Vector3(0,.05f,-.86f);
         public Vector3 Counter(int i) => plots[i]+new Vector3(i==Fair.Wheel?-2.5f:-1.1f,0,-1.55f);
         public void Build(int i,int level)
         {
@@ -73,13 +122,13 @@ namespace Mela
             var p = shops[i] = new GameObject(Fair.Names[i]).transform;
             p.position = plots[i];
             Piece(p,Vector3.up*.06f,new Vector3(4.4f,.12f,3.8f),level==0?"B2D78A":"EEC187");
-            if(level==0)
+            if(level==0 && i!=Fair.Wheel)
             {
                 Piece(p,Vector3.up*.16f,new Vector3(1,.1f,.25f),Cream);
                 Piece(p,Vector3.up*.16f,new Vector3(.25f,.1f,1),Cream);
                 return;
             }
-            string color=colors[i];
+            string color=level==0?"857C91":colors[i];
             Vector3 desk=Counter(i)-plots[i];
             Piece(p,desk+Vector3.up*.46f,new Vector3(1.45f,.92f,.7f),color);
             Piece(p,desk+Vector3.up*.96f,new Vector3(1.6f,.12f,.85f),Gold);
@@ -101,7 +150,7 @@ namespace Mela
                     var cabin=cabins[j]=new GameObject("Seat").transform;
                     cabin.SetParent(arm,false);
                     cabin.localPosition=new Vector3(0,2,-.35f);
-                    Piece(cabin,Vector3.zero,new Vector3(.8f,.35f,.62f),colors[j%4]);
+                    Piece(cabin,Vector3.zero,new Vector3(.8f,.35f,.62f),level==0?"9589A2":colors[j%4]);
                     Piece(cabin,new Vector3(0,.22f,-.3f),new Vector3(.8f,.07f,.08f),Cream);
                 }
                 Ball(wheel,Vector3.zero,.7f,Gold);
@@ -121,49 +170,92 @@ namespace Mela
             }
             for(int j=0;j<level;j++) Ball(p,new Vector3(-1.35f+j*.3f,2.95f,0),.22f,Gold);
         }
+        void Pose(Guest g,VisitorRoute r,int i,long id,float time)
+        {
+            bool visible=r.state!=Visit.OffMap;
+            if(g.root.gameObject.activeSelf!=visible) g.root.gameObject.SetActive(visible);
+            if(!visible) return;
+            Vector3 front=Front(i), pos=front, direction=new Vector3(-1,0,-.85f);
+            float k=r.progress, size=1;
+            bool walking=false;
+            var landing=front+new Vector3(2.55f,0,.85f);
+            switch(r.state)
+            {
+                case Visit.Arriving:
+                    // Keep the tail clear until the previous visitor steps forward.
+                    float gap=k<.85f?Mathf.Lerp(2.9f,.9f,k/.85f):.9f*(1-k)/.15f;
+                    pos=front+new Vector3(2.7f,0,-gap);
+                    direction=Vector3.forward;
+                    size=Mathf.Clamp01(k*6);
+                    walking=true;
+                    break;
+                case Visit.Waiting:
+                case Visit.Advancing:
+                case Visit.Paying:
+                    pos=front+Vector3.right*r.slot*.9f;
+                    walking=r.state==Visit.Advancing;
+                    if(r.slot<.2f) direction=Vector3.forward;
+                    break;
+                case Visit.Leaving:
+                    var from=i==Fair.Wheel?landing:front;
+                    var turn=front+Vector3.right*(i==Fair.Wheel?4.2f:-1.3f);
+                    pos=k<.32f?Vector3.Lerp(from,turn,k/.32f):Vector3.Lerp(turn,turn+Vector3.back*2.9f,(k-.32f)/.68f);
+                    direction=k<.32f?turn-from:Vector3.back;
+                    size=Mathf.Clamp01((1-k)*7);
+                    walking=true;
+                    break;
+                case Visit.Boarding:
+                case Visit.Riding:
+                case Visit.Unloading:
+                    Vector3 seat=cabins[r.seat].position+Vector3.up*.11f;
+                    direction=Vector3.back;
+                    pos=seat;
+                    size=.65f;
+                    if(r.state==Visit.Boarding)
+                    {
+                        pos=k<.55f?Vector3.Lerp(front,landing,k/.55f):Vector3.Lerp(landing,seat,(k-.55f)/.45f);
+                        size=Mathf.Lerp(1,.65f,k);
+                        walking=k<.55f;
+                        direction=walking?Vector3.right:Vector3.back;
+                    }
+                    if(r.state==Visit.Unloading)
+                    {
+                        pos=Vector3.Lerp(seat,landing,k);
+                        size=Mathf.Lerp(.65f,1,k);
+                    }
+                    break;
+            }
+            float phase=time*11+id%77;
+            float stride=walking?Mathf.Sin(phase):0;
+            g.root.position=pos;
+            g.root.rotation=Quaternion.LookRotation(direction);
+            g.root.localScale=Vector3.one*size;
+            g.body.localPosition=Vector3.up*(.06f*Mathf.Abs(stride)+.013f*Mathf.Sin(phase*.22f));
+            for(int j=0;j<2;j++)
+            {
+                float swing=(j==0?1:-1)*stride*32;
+                g.legs[j].localRotation=Quaternion.Euler(swing,0,0);
+                bool pay=r.state==Visit.Paying && j==1;
+                g.arms[j].localRotation=Quaternion.Euler(pay?-72:-swing,0,0);
+            }
+        }
+
         public void Animate(Fair fair,float time)
         {
+            wheel.localRotation=Quaternion.Euler(0,0,(float)fair.Revolutions*360);
+            foreach(var cabin in cabins) cabin.rotation=Quaternion.identity;
             for(int i=0;i<4;i++)
             {
-                float phase=(float)(fair.clock[i]%1);
-                bool service=i!=Fair.Wheel || fair.Phase<Fair.Seats;
-                float step=fair.sold[i]==0 ? 1 : service ? Mathf.SmoothStep(0,1,Mathf.Min(1,phase*3)) : 1;
-                Vector3 front=Counter(i)+Vector3.back*.78f;
-                for(int j=0;j<6;j++)
+                // Modulo indexing keeps each visitor's clothes and features unchanged
+                // as they move through the line, ride and exit.
+                var pool=visitors[i];
+                long first=fair.sold[i]-(pool.Length-7);
+                for(int j=0;j<pool.Length;j++)
                 {
-                    var g=guests[i*6+(int)((fair.sold[i]+j)%6)];
-                    g.gameObject.SetActive(i<fair.Open && (j<5 || (i!=Fair.Wheel && fair.sold[i]>0)));
-                    if(!g.gameObject.activeSelf) continue;
-                    float offset=(j+1-step)*.63f;
-                    Vector3 pos=front+Vector3.right*offset;
-                    if(j==5) pos=front+new Vector3(-phase*2,0,-phase*.7f);
-                    g.position=pos+Vector3.up*(.06f+.05f*Mathf.Abs(Mathf.Sin(time*9+j)));
+                    long id=first+j;
+                    var route=i<fair.Open?VisitorRoute.At(i,id,fair.sold[i],fair.clock[i]):default;
+                    Pose(pool[(int)((id+pool.Length)%pool.Length)],route,i,id,time);
                 }
-            }
-            if(!wheel)
-            {
-                foreach(var rider in riders) rider.gameObject.SetActive(false);
-                return;
-            }
-            wheel.localRotation=Quaternion.Euler(0,0,(float)fair.Revolutions*360);
-            float t=(float)fair.Phase;
-            Vector3 gate=Counter(Fair.Wheel)+Vector3.back*.78f;
-            Vector3 landing=plots[Fair.Wheel]+new Vector3(0,.1f,-1.5f);
-            for(int j=0;j<Fair.Seats;j++)
-            {
-                cabins[j].rotation=Quaternion.identity;
-                Transform rider=riders[j];
-                float boarding=t-j-1, exit=t-Fair.Stop-j*.4f;
-                rider.gameObject.SetActive(boarding>=0 && exit<1.4f);
-                if(!rider.gameObject.activeSelf) continue;
-                Vector3 seat=cabins[j].position+Vector3.up*.12f;
-                rider.localScale=Vector3.one*.78f;
-                if(exit<0)
-                    rider.position=Vector3.Lerp(gate,seat,Mathf.SmoothStep(0,1,boarding));
-                else if(exit<.5f)
-                    rider.position=Vector3.Lerp(seat,landing,Mathf.SmoothStep(0,1,exit*2));
-                else
-                    rider.position=landing+new Vector3((exit-.5f)*4,.07f*Mathf.Abs(Mathf.Sin(exit*12)),0);
             }
         }
     }

@@ -8,6 +8,12 @@ Download **Preview/Mela.html** using GitHub’s Download raw file button and ope
 
 Start with ₹3,000 after buying the balloon stall. Tap Collect to move sales into cash. Upgrade increases sales per second. Hire manager automates collection and earns for up to two hours away. Use the stall name at bottom left to cycle plots or tap a plot label. Build Ring Toss for ₹5,000, Chaat Corner for ₹14,000 and the Giant Wheel for ₹40,000. All four support ten levels.
 
+## Camera and visitors
+
+Drag the fairground to pan, pinch or scroll to zoom, and use **Centre** to reset. Arrow keys pan the map. The **+** and **−** buttons work without gestures. Cycle businesses with the name at bottom left to move to their counters. The amount above each register is that business’s cumulative sales. Tap the amount to select it. The wheel is visible from the beginning and remains idle until you buy it.
+
+Each visitor walks to the back of a four-place queue, waits, advances one place after the preceding sale, pays and exits or boards. Follow their hat, hairstyle and clothes. The next wheel customers hold their positions while the previous batch rides. The simulation assumes steady demand and uses fixed routes, with visitor positions reconstructed from the saved ticket number and time. Boarding and unloading are stylised transitions.
+
 ## Ticket counters and Giant Wheel
 
 Choose **Try wheel** in the demo to see the full fair immediately. **Back to fair** returns to your normal local save. Practice mode never writes to it.
@@ -26,6 +32,7 @@ The wheel sells exactly ten tickets over ten seconds. After the last guest board
 ## Modules
 
 - Fair.cs owns income, unlock order, costs, hiring and offline limits.
+- VisitorRoute.cs determines the current state, place in line and seat for each visitor.
 - Ground.cs creates the 3D models, paths, visitors and wheel animation.
 - MelaGame.cs connects the HUD, camera, clock and local PlayerPrefs snapshots.
 - Editor contains checks and Android build tooling.
@@ -33,4 +40,4 @@ The wheel sells exactly ten tickets over ten seconds. After the last guest board
 
 ## Milestone status
 
-The preview logic was tested in Node. Unity compilation, Android packaging and physical-device controls still need validation. Test collecting before hiring, closing and reopening twice, resuming after pause, zooming near screen edges and reaching all four plots. The queues assume continuous demand. Boarding and exits use stylised movements between the platform and seats. Device time is trusted. The next increment should validate Android first, then add variable visitor demand.
+The preview simulation, FIFO ordering, camera gestures and register anchoring were tested in Node using simulated inputs. Unity compilation, Android packaging and physical-device controls still need validation. Test collecting before hiring, closing and reopening twice, resuming after pause, zooming near screen edges and reaching all four plots. The queues assume continuous demand. Boarding and exits use stylised movements between the platform and seats. Device time is trusted. The next increment should validate Android first, then add variable visitor demand.

@@ -36,6 +36,16 @@ namespace Mela
             Require(f.Hire(3));
             f.Tick(7200,true);
             Require(f.sold[3]==2010 && f.receipts[3]==1005000);
+            Require(VisitorRoute.At(0,4,0,0).state==Visit.Arriving);
+            Require(VisitorRoute.At(0,4,1,1.5).state==Visit.Waiting);
+            Require(VisitorRoute.At(0,4,2,2.2).state==Visit.Advancing);
+            Require(VisitorRoute.At(0,4,4,4.7).state==Visit.Paying);
+            Require(VisitorRoute.At(0,4,5,5).state==Visit.Leaving);
+            Require(VisitorRoute.At(3,10,10,20).state==Visit.Waiting);
+            Require(VisitorRoute.At(3,10,10,36.8).state==Visit.Paying);
+            Require(VisitorRoute.At(3,10,11,37.5).state==Visit.Boarding);
+            Require(VisitorRoute.At(3,10,20,55).state==Visit.Riding);
+            Require(VisitorRoute.At(3,10,20,67.2).state==Visit.Unloading);
             Debug.Log("Mela economy checks passed");
         }
         static void Require(bool result)

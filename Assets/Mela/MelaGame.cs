@@ -13,7 +13,7 @@ namespace Mela
         float saveTimer, noticeUntil;
         string notice;
         Vector3 focus, last;
-        bool suspended;
+        bool suspended,dragging;
         static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -27,7 +27,7 @@ namespace Mela
             if(!view) view = new GameObject("Fair camera").AddComponent<Camera>();
             view.orthographic = true;
             view.orthographicSize = 10;
-            view.transform.rotation = Quaternion.Euler(38,-34,0);
+            view.transform.rotation = Quaternion.Euler(34,-24,0);
             fair = PlayerPrefs.HasKey(Key) ? JsonUtility.FromJson<Fair>(PlayerPrefs.GetString(Key)) : new Fair();
             fair.RestoreCounters();
             ground = new Ground();
@@ -69,24 +69,39 @@ namespace Mela
             if(saveTimer>=10) Save();
             ground.Animate(fair,Time.time);
 
-            Vector3 mouse = Input.mousePosition;
-            float zoom = Input.mouseScrollDelta.y;
-            if(Input.touchCount==2)
+            Vector3 mouse=Input.mousePosition;
+            float zoom=Input.mouseScrollDelta.y;
+            if(Input.touchCount>=2)
             {
                 Touch a=Input.GetTouch(0), b=Input.GetTouch(1);
                 Vector2 d=a.position-b.position;
                 zoom=(d.magnitude-(d-a.deltaPosition+b.deltaPosition).magnitude)*15/Screen.height;
+                dragging=false;
             }
-            else if(Input.GetMouseButton(0) && !Input.GetMouseButtonDown(0)
-                && mouse.y>Screen.height*.23f && mouse.y<Screen.height*.86f)
+            else
             {
-                Vector3 delta=view.ScreenToWorldPoint(last)-view.ScreenToWorldPoint(mouse);
-                delta -= view.transform.forward*delta.y/view.transform.forward.y;
-                focus = Vector3.ClampMagnitude(focus+delta,7);
+                if(Input.GetMouseButtonDown(0))
+                    dragging=mouse.y>Screen.height*.23f && mouse.y<Screen.height*.86f;
+                if(Input.GetMouseButtonUp(0)) dragging=false;
+                if(dragging && !Input.GetMouseButtonDown(0))
+                {
+                    Vector3 delta=view.ScreenToWorldPoint(last)-view.ScreenToWorldPoint(mouse);
+                    delta-=view.transform.forward*delta.y/view.transform.forward.y;
+                    focus+=delta;
+                }
             }
             last=mouse;
-            view.orthographicSize=Mathf.Clamp(view.orthographicSize-zoom,5,14);
-            view.transform.position=focus+Vector3.up*.8f-view.transform.forward*35;
+            var right=view.transform.right;
+            var forward=Vector3.Cross(right,Vector3.up);
+            float speed=Time.deltaTime*view.orthographicSize;
+            if(Input.GetKey(KeyCode.LeftArrow)) focus-=right*speed;
+            if(Input.GetKey(KeyCode.RightArrow)) focus+=right*speed;
+            if(Input.GetKey(KeyCode.UpArrow)) focus+=forward*speed;
+            if(Input.GetKey(KeyCode.DownArrow)) focus-=forward*speed;
+            focus.x=Mathf.Clamp(focus.x,-10,10);
+            focus.z=Mathf.Clamp(focus.z,-9,8);
+            view.orthographicSize=Mathf.Clamp(view.orthographicSize-zoom,3,12);
+            view.transform.position=focus+Vector3.up*1.15f-view.transform.forward*35;
         }
         void OnGUI()
         {
@@ -108,17 +123,27 @@ namespace Mela
                 focus=Vector3.zero;
                 view.orthographicSize=10;
             }
+            if(GUI.Button(new Rect(w-100,109,44,46),"+")) view.orthographicSize=Mathf.Max(3,view.orthographicSize-1);
+            if(GUI.Button(new Rect(w-52,109,44,46),"-")) view.orthographicSize=Mathf.Min(12,view.orthographicSize+1);
             for(int j=0;j<4;j++)
             {
-                if(j>fair.Open) continue;
-                Vector3 pt=view.WorldToScreenPoint(ground.Counter(j));
+                bool locked=j>fair.Open;
+                if(locked && j!=Fair.Wheel) continue;
+                bool active=fair.levels[j]>0;
+                // Project the top of the register, not the centre of the plot.
+                Vector3 anchor=active||j==Fair.Wheel ? ground.Counter(j)+Vector3.up*1.42f : ground.plots[j];
+                Vector3 pt=view.WorldToScreenPoint(anchor);
                 float x=(pt.x-safe.x)/scale, y=(safe.yMax-pt.y)/scale;
-                if(y<0 || y>h-96) continue;
-                y=Mathf.Clamp(y+20,52,h-148);
+                if(y<65 || y>h-96 || x<0 || x>w) continue;
                 GUI.backgroundColor=j==selected?Color.yellow:Color.white;
-                string label=j==fair.Open ? "+ "+Fair.Names[j] :
-                    Fair.Names[j]+"\nRs "+fair.receipts[j].ToString("N0");
-                if(GUI.Button(new Rect(x-74,y,148,50),label)) selected=j;
+                string label=active ? "Rs "+fair.receipts[j].ToString("N0") :
+                    (locked?"Locked: ":"+ ")+Fair.Names[j];
+                float widthTag=Mathf.Max(112,GUI.skin.button.CalcSize(new GUIContent(label)).x+16);
+                if(GUI.Button(new Rect(x-widthTag/2,y-40,widthTag,40),label))
+                {
+                    if(locked) Notify("Open Chaat Corner first");
+                    else selected=j;
+                }
             }
             GUI.backgroundColor=Color.white;
             if(Time.time<noticeUntil) GUI.Box(new Rect(w/2-155,57,310,40),notice);
@@ -129,7 +154,10 @@ namespace Mela
             GUI.Box(new Rect(0,h-96,w,96),"");
             if(GUI.Button(new Rect(8,h-83,212,70),Fair.Names[iShop]+"  >\n"+
                 (built?"Lv "+fair.levels[iShop]+"   Rs "+fair.Rate(iShop)+"/bill":"New plot")))
+            {
                 selected=(selected+1)%Math.Min(4,fair.Open+1);
+                focus=ground.Counter(selected);
+            }
             float width=(w-236)/3;
             GUI.enabled=built && !fair.managed[iShop] && fair.till[iShop]>0;
             if(GUI.Button(new Rect(226,h-83,width-5,70),fair.managed[iShop]?"Auto collect":"Collect\nRs "+fair.till[iShop]))
